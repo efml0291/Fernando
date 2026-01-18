@@ -1,261 +1,214 @@
 
 import React, { useState } from 'react';
-import { InventoryItem, Category } from '../types';
-import { Search, Plus, Trash2, AlertTriangle, ArrowUpCircle, Package, X } from 'lucide-react';
-import { CATEGORIES, STANDARD_PRODUCTS } from '../constants';
+import { InventoryItem, CatalogItem } from '../types';
+import { Search, AlertTriangle, ArrowDownToLine, Package, X, Check, PlusCircle } from 'lucide-react';
 
 interface InventoryListProps {
   items: InventoryItem[];
-  onUpdate: (id: string, delta: number) => void;
-  onDeleteItem: (id: string) => void;
-  onAddItem: (item: Omit<InventoryItem, 'id' | 'lastUpdated' | 'locationId'>) => void;
+  catalog: CatalogItem[];
+  onUpdate: (name: string, delta: number) => void;
+  onAddProductToCatalog: (product: CatalogItem) => void;
 }
 
-const InventoryList: React.FC<InventoryListProps> = ({ items, onUpdate, onDeleteItem, onAddItem }) => {
+const InventoryList: React.FC<InventoryListProps> = ({ 
+  items, 
+  catalog, 
+  onUpdate,
+  onAddProductToCatalog
+}) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterCategory, setFilterCategory] = useState<Category | 'Todos'>('Todos');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isIngresoModalOpen, setIsIngresoModalOpen] = useState(false);
-  const [selectedItemId, setSelectedItemId] = useState('');
-  const [ingresoAmount, setIngresoAmount] = useState(0);
-
-  const [newItem, setNewItem] = useState<Omit<InventoryItem, 'id' | 'lastUpdated' | 'locationId'>>({
-    name: STANDARD_PRODUCTS[0],
+  const [quickInputs, setQuickInputs] = useState<Record<string, string>>({});
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [isNewProductModalOpen, setIsNewProductModalOpen] = useState(false);
+  
+  const [newProduct, setNewProduct] = useState<CatalogItem>({
+    name: '',
     category: 'Producto Terminado',
-    quantity: 0,
-    unit: 'unid',
-    minThreshold: 5
+    unit: 'unid'
   });
 
-  const filteredItems = items.filter(item => {
-    const matchesSearch = item.name.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory = filterCategory === 'Todos' || item.category === filterCategory;
-    return matchesSearch && matchesCategory;
-  });
+  const sectionCatalog = catalog.filter(catItem => catItem.category === 'Producto Terminado');
 
-  const handleIngreso = () => {
-    if (selectedItemId && ingresoAmount > 0) {
-      onUpdate(selectedItemId, ingresoAmount);
-      setIsIngresoModalOpen(false);
-      setIngresoAmount(0);
+  const filteredCatalog = sectionCatalog.filter(item => 
+    item.name.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  const handleQuickIngreso = (productName: string) => {
+    const amount = parseInt(quickInputs[productName] || '0');
+    if (amount > 0) {
+      onUpdate(productName, amount);
+      setQuickInputs(prev => ({ ...prev, [productName]: '' }));
+      setSuccessMsg(`Ingreso exitoso: ${productName}`);
+      setTimeout(() => setSuccessMsg(null), 3000);
+    }
+  };
+
+  const handleCreateNewProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newProduct.name.trim()) {
+      onAddProductToCatalog(newProduct);
+      setIsNewProductModalOpen(false);
+      setNewProduct({ name: '', category: 'Producto Terminado', unit: 'unid' });
+      setSuccessMsg(`Producto "${newProduct.name}" añadido al catálogo.`);
+      setTimeout(() => setSuccessMsg(null), 3000);
     }
   };
 
   return (
-    <div className="space-y-6 pb-24 animate-in fade-in duration-500">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-3xl font-black text-gray-800">Gestión de Stock</h2>
-          <p className="text-gray-500 text-sm italic">Cargue suministros o productos elaborados a esta sede.</p>
-        </div>
-        <button 
-          onClick={() => setIsModalOpen(true)}
-          className="bg-pink-500 text-white font-black px-6 py-3.5 rounded-2xl flex items-center justify-center gap-2 hover:bg-pink-600 transition-all shadow-xl shadow-pink-100 active:scale-95"
-        >
-          <Plus size={22} />
-          CREAR PRODUCTO
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-pink-300" size={20} />
-          <input 
-            type="text" 
-            placeholder="Buscar en el catálogo de Rauletti..."
-            className="w-full pl-12 pr-4 py-4 bg-white border-2 border-pink-50 rounded-2xl focus:border-pink-300 focus:outline-none transition-all shadow-sm"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar items-center">
-          <button 
-            onClick={() => setFilterCategory('Todos')}
-            className={`px-4 py-2 rounded-xl whitespace-nowrap text-xs font-black uppercase tracking-widest transition-all ${filterCategory === 'Todos' ? 'bg-pink-500 text-white shadow-lg' : 'bg-white text-pink-300 border-2 border-pink-50'}`}
-          >
-            Todos
-          </button>
-          {CATEGORIES.map(cat => (
-            <button 
-              key={cat}
-              onClick={() => setFilterCategory(cat)}
-              className={`px-4 py-2 rounded-xl whitespace-nowrap text-xs font-black uppercase tracking-widest transition-all ${filterCategory === cat ? 'bg-pink-500 text-white shadow-lg' : 'bg-white text-pink-300 border-2 border-pink-50'}`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredItems.map(item => (
-          <div key={item.id} className="bg-white p-5 rounded-[32px] border-2 border-pink-50 shadow-sm hover:border-pink-200 transition-all group">
-            <div className="flex justify-between items-start mb-4">
-              <div className={`p-3 rounded-2xl ${item.quantity <= item.minThreshold ? 'bg-red-50 text-red-500' : 'bg-pink-50 text-pink-500'}`}>
-                <Package size={24} />
-              </div>
-              <button 
-                onClick={() => onDeleteItem(item.id)}
-                className="opacity-0 group-hover:opacity-100 p-2 text-gray-300 hover:text-red-500 transition-all"
-              >
-                <Trash2 size={18} />
-              </button>
-            </div>
-            
-            <h3 className="font-black text-gray-800 text-lg leading-tight mb-1">{item.name}</h3>
-            <p className="text-[10px] font-bold text-pink-300 uppercase tracking-widest mb-4">{item.category}</p>
-            
-            <div className="flex items-end justify-between">
-              <div>
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">Stock Disponible</p>
-                <p className={`text-4xl font-black ${item.quantity <= item.minThreshold ? 'text-red-500' : 'text-gray-800'}`}>
-                  {item.quantity} <span className="text-xs text-gray-400 font-bold">{item.unit}</span>
-                </p>
-              </div>
-              
-              <button 
-                onClick={() => {
-                  setSelectedItemId(item.id);
-                  setIsIngresoModalOpen(true);
-                }}
-                className="flex items-center gap-1.5 bg-emerald-500 text-white px-4 py-2 rounded-xl font-black text-xs shadow-lg shadow-emerald-100 hover:bg-emerald-600 transition-all active:scale-95"
-              >
-                <ArrowUpCircle size={16} />
-                INGRESO
-              </button>
-            </div>
-
-            {item.quantity <= item.minThreshold && (
-              <div className="mt-4 flex items-center gap-2 text-red-500 font-black text-[10px] uppercase bg-red-50 p-2 rounded-xl">
-                <AlertTriangle size={14} />
-                Abastecimiento Necesario
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {/* Modal de Ingreso Stock */}
-      {isIngresoModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/70 backdrop-blur-md">
-          <div className="bg-white w-full max-w-sm rounded-[48px] p-8 shadow-2xl border-4 border-emerald-100">
-            <h3 className="text-2xl font-black text-gray-800 mb-2">Ingreso de Mercadería</h3>
-            <p className="text-gray-500 text-sm mb-6 font-bold">Sumar unidades recibidas.</p>
-            <div className="space-y-4">
-              <input 
-                type="number"
-                autoFocus
-                className="w-full text-center text-5xl font-black py-6 bg-emerald-50 border-none rounded-3xl text-emerald-600 focus:ring-0"
-                value={ingresoAmount}
-                onChange={e => setIngresoAmount(Number(e.target.value))}
-              />
-              <div className="flex gap-3 pt-4">
-                <button 
-                  onClick={() => setIsIngresoModalOpen(false)}
-                  className="flex-1 py-4 font-black text-gray-400 bg-gray-100 rounded-2xl"
-                >
-                  Cancelar
-                </button>
-                <button 
-                  onClick={handleIngreso}
-                  className="flex-1 py-4 font-black text-white bg-emerald-500 rounded-2xl shadow-xl shadow-emerald-100"
-                >
-                  Confirmar
-                </button>
-              </div>
-            </div>
-          </div>
+    <div className="space-y-6 pb-32 animate-in fade-in duration-500 pt-4">
+      {successMsg && (
+        <div className="fixed bottom-24 right-8 z-[100] bg-emerald-600 text-white px-6 py-4 rounded-3xl shadow-2xl flex items-center gap-3 animate-in slide-in-from-bottom-4 duration-300">
+          <div className="bg-white/20 p-1 rounded-full"><Check size={16} /></div>
+          <p className="font-bold text-sm">{successMsg}</p>
         </div>
       )}
 
-      {/* Modal Nuevo Producto - CORREGIDO POSICIÓN Y INPUTS */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-gray-900/70 backdrop-blur-md">
-          <div className="bg-white w-full max-w-lg rounded-[48px] shadow-2xl overflow-hidden border border-pink-100">
-            <div className="p-8 bg-pink-500 text-white flex justify-between items-center">
-              <div>
-                <h3 className="text-3xl font-black italic tracking-tighter leading-none">Alta de Inventario</h3>
-                <p className="text-pink-100 text-[10px] font-bold uppercase tracking-[0.2em] mt-2">Pastelería Rauletti Corporativo</p>
+      <div className="px-2">
+        <h2 className="text-4xl font-black text-gray-900 tracking-tight italic">
+          Gestión de <span className="text-pink-500 font-serif">Vitrina</span>
+        </h2>
+        <p className="text-gray-400 text-xs font-bold uppercase tracking-[0.2em] mt-2">Inventario en tiempo real Rauletti</p>
+      </div>
+
+      <div className="relative group">
+        <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
+          <Search className="text-pink-300 group-focus-within:text-pink-500 transition-colors" size={20} />
+        </div>
+        <input 
+          type="text" 
+          placeholder="Buscar producto por nombre..."
+          className="w-full pl-12 pr-4 py-5 bg-white border-2 border-pink-50 rounded-[28px] focus:border-pink-300 focus:outline-none transition-all shadow-sm font-bold text-gray-700"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        {filteredCatalog.map((catItem, idx) => {
+          const inventoryItem = items.find(i => i.name === catItem.name);
+          const quantity = inventoryItem ? inventoryItem.quantity : 0;
+          const minThreshold = inventoryItem ? inventoryItem.minThreshold : 5;
+
+          return (
+            <div key={idx} className={`bg-white p-6 rounded-[42px] border-2 transition-all group relative ${quantity === 0 ? 'border-gray-50 opacity-80' : 'border-pink-50 shadow-sm hover:border-pink-200 hover:-translate-y-1'}`}>
+              <div className="flex justify-between items-start mb-4">
+                <div className={`p-3 rounded-2xl ${quantity === 0 ? 'bg-gray-100 text-gray-400' : (quantity <= minThreshold ? 'bg-red-50 text-red-500' : 'bg-pink-50 text-pink-500')}`}>
+                  <Package size={22} />
+                </div>
+                <div className="text-right">
+                  <p className="text-[8px] font-black text-gray-300 uppercase tracking-widest leading-none mb-1">Stock Actual</p>
+                  <p className={`text-3xl font-black tracking-tighter leading-none ${quantity === 0 ? 'text-gray-300' : (quantity <= minThreshold ? 'text-red-500' : 'text-gray-900')}`}>
+                    {quantity}<span className="text-[10px] text-gray-400 font-bold ml-1 uppercase">{catItem.unit}</span>
+                  </p>
+                </div>
               </div>
-              <button onClick={() => setIsModalOpen(false)} className="bg-white/10 p-2 rounded-full hover:bg-white/20 transition-all">
+              
+              <h3 className="font-black text-gray-800 text-sm leading-tight mb-6 h-10 overflow-hidden line-clamp-2">{catItem.name}</h3>
+              
+              <div className="space-y-3 bg-gray-50/50 p-4 rounded-[28px] border border-gray-100/50">
+                <label className="text-[9px] font-black text-gray-400 uppercase tracking-widest pl-1 block">Registrar Ingreso:</label>
+                <div className="flex gap-2">
+                  <input 
+                    type="number"
+                    placeholder="0"
+                    className="flex-1 px-4 py-3 bg-white border-2 border-pink-100 rounded-xl focus:border-emerald-500 focus:outline-none transition-all font-black text-center text-lg text-emerald-600"
+                    value={quickInputs[catItem.name] || ''}
+                    onChange={(e) => setQuickInputs(prev => ({ ...prev, [catItem.name]: e.target.value }))}
+                  />
+                  <button 
+                    onClick={() => handleQuickIngreso(catItem.name)}
+                    disabled={!quickInputs[catItem.name]}
+                    className={`w-12 h-12 flex items-center justify-center rounded-xl transition-all ${!quickInputs[catItem.name] ? 'bg-gray-200 text-gray-400' : 'bg-emerald-500 text-white shadow-lg shadow-emerald-200 active:scale-90 hover:bg-emerald-600'}`}
+                  >
+                    <ArrowDownToLine size={20} />
+                  </button>
+                </div>
+              </div>
+
+              {quantity <= minThreshold && quantity > 0 && (
+                <div className="absolute -top-2 -right-2 bg-red-500 text-white text-[9px] font-black px-3 py-1.5 rounded-full shadow-xl uppercase border-4 border-white flex items-center gap-1.5">
+                  <AlertTriangle size={12} /> Stock Crítico
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* BOTÓN "NUEVO PRODUCTO" SIEMPRE AL FINAL */}
+        <button 
+          onClick={() => setIsNewProductModalOpen(true)}
+          className="bg-pink-50/30 border-4 border-dashed border-pink-100 p-8 rounded-[42px] flex flex-col items-center justify-center gap-4 hover:bg-pink-50 hover:border-pink-300 transition-all group min-h-[280px] cursor-pointer"
+        >
+          <div className="w-16 h-16 rounded-full bg-white border-2 border-pink-50 flex items-center justify-center text-pink-400 group-hover:scale-110 group-hover:text-pink-600 transition-all shadow-sm">
+            <PlusCircle size={32} />
+          </div>
+          <div className="text-center">
+            <p className="font-black text-gray-700 uppercase text-xs tracking-widest">Añadir Nuevo Producto</p>
+            <p className="text-[10px] text-pink-300 font-bold mt-2 uppercase tracking-tighter">Crear entrada en el catálogo Rauletti</p>
+          </div>
+        </button>
+      </div>
+
+      {/* Modal Alta de Producto */}
+      {isNewProductModalOpen && (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-gray-900/80 backdrop-blur-xl">
+          <div className="bg-white w-full max-w-lg rounded-[56px] shadow-2xl overflow-hidden border border-pink-100 animate-in zoom-in-95 duration-300">
+            <div className="p-10 bg-pink-500 text-white flex justify-between items-center relative overflow-hidden">
+               {/* Decoración modal */}
+               <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -mr-16 -mt-16"></div>
+              
+              <div className="relative z-10">
+                <h3 className="text-4xl font-black italic tracking-tighter leading-none">Nueva Torta</h3>
+                <p className="text-pink-100 text-[10px] font-bold uppercase tracking-[0.2em] mt-2">Registro de Producto Terminado</p>
+              </div>
+              <button onClick={() => setIsNewProductModalOpen(false)} className="relative z-10 bg-white/20 p-3 rounded-full hover:bg-white/40 transition-all">
                 <X size={24} />
               </button>
             </div>
 
-            <form onSubmit={(e) => {
-              e.preventDefault();
-              onAddItem(newItem);
-              setIsModalOpen(false);
-            }} className="p-8 space-y-6">
-              <div>
-                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Seleccione Producto del Catálogo</label>
-                <select 
+            <form onSubmit={handleCreateNewProduct} className="p-10 space-y-8">
+              <div className="space-y-2">
+                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">Nombre del Producto</label>
+                <input 
+                  autoFocus
                   required
-                  className="w-full px-5 py-4 border-2 border-pink-50 rounded-2xl bg-gray-50 font-bold text-gray-700 outline-none focus:border-pink-300 transition-all appearance-none cursor-pointer"
-                  value={newItem.name}
-                  onChange={e => setNewItem({...newItem, name: e.target.value})}
-                >
-                  {STANDARD_PRODUCTS.map(p => <option key={p} value={p}>{p}</option>)}
-                </select>
+                  placeholder="Ej: Torta Tres Leches Sabor Oreo..."
+                  className="w-full px-6 py-5 border-2 border-pink-50 rounded-[24px] bg-gray-50/50 font-bold text-gray-700 outline-none focus:border-pink-400 transition-all"
+                  value={newProduct.name}
+                  onChange={e => setNewProduct({...newProduct, name: e.target.value})}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Categoría</label>
-                  <select 
-                    className="w-full px-5 py-3.5 border-2 border-pink-50 rounded-2xl bg-white font-bold text-sm"
-                    value={newItem.category}
-                    onChange={e => setNewItem({...newItem, category: e.target.value as Category})}
-                  >
-                    {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Unidad</label>
+                <div className="space-y-2">
+                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">Unidad</label>
                   <input 
-                    className="w-full px-5 py-3.5 border-2 border-pink-50 rounded-2xl font-bold bg-white text-sm"
-                    value={newItem.unit}
-                    onChange={e => setNewItem({...newItem, unit: e.target.value})}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Cantidad Inicial</label>
-                  <input 
-                    type="number"
                     required
-                    className="w-full px-5 py-3.5 border-2 border-pink-50 rounded-2xl font-bold bg-white text-lg"
-                    value={newItem.quantity}
-                    onChange={e => setNewItem({...newItem, quantity: Number(e.target.value)})}
+                    className="w-full px-6 py-4 border-2 border-pink-50 rounded-[20px] font-bold bg-white text-sm"
+                    value={newProduct.unit}
+                    onChange={e => setNewProduct({...newProduct, unit: e.target.value})}
                   />
                 </div>
-                <div>
-                  <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Stock Crítico (Alerta)</label>
-                  <input 
-                    type="number"
-                    required
-                    className="w-full px-5 py-3.5 border-2 border-pink-50 rounded-2xl font-bold bg-white text-lg"
-                    value={newItem.minThreshold}
-                    onChange={e => setNewItem({...newItem, minThreshold: Number(e.target.value)})}
-                  />
+                <div className="flex items-end">
+                  <div className="bg-emerald-50 text-emerald-600 px-4 py-4 rounded-[20px] font-black text-[9px] uppercase w-full text-center border border-emerald-100/50 flex items-center justify-center gap-2">
+                    <Check size={14} /> Producto Terminado
+                  </div>
                 </div>
               </div>
 
               <div className="flex gap-4 pt-4">
                 <button 
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="flex-1 py-4 font-black text-gray-400 bg-gray-50 rounded-2xl hover:bg-gray-100 transition-all uppercase text-xs"
+                  onClick={() => setIsNewProductModalOpen(false)}
+                  className="flex-1 py-5 font-black text-gray-400 bg-gray-50 rounded-[24px] hover:bg-gray-100 transition-all uppercase text-xs tracking-widest"
                 >
                   Cerrar
                 </button>
                 <button 
                   type="submit"
-                  className="flex-1 py-4 font-black text-white bg-pink-500 rounded-2xl shadow-xl shadow-pink-100 hover:bg-pink-600 transition-all uppercase text-xs"
+                  className="flex-1 py-5 font-black text-white bg-pink-500 rounded-[24px] shadow-2xl shadow-pink-100 hover:bg-pink-600 transition-all uppercase text-xs tracking-widest active:scale-95"
                 >
-                  Registrar en Stock
+                  Dar de Alta
                 </button>
               </div>
             </form>

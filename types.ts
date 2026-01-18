@@ -10,7 +10,7 @@ export interface Location {
 
 export interface InventoryItem {
   id: string;
-  locationId: string; // Vínculo con la sede
+  locationId: string;
   name: string;
   category: Category;
   quantity: number;
@@ -20,15 +20,10 @@ export interface InventoryItem {
   price?: number;
 }
 
-export interface StockLog {
-  id: string;
-  itemId: string;
-  locationId: string;
-  itemName: string;
-  change: number;
-  type: 'Entrada' | 'Salida' | 'Transferencia';
-  timestamp: string;
-  note?: string;
+export interface CatalogItem {
+  name: string;
+  category: Category;
+  unit: string;
 }
 
 export type AppTab = 'dashboard' | 'inventory' | 'ai-assistant' | 'settings';

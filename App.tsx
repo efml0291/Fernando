@@ -1,8 +1,8 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { LayoutDashboard, Package, Bot, Settings, ChefHat, Bell, MapPin, ChevronDown, Store, X } from 'lucide-react';
-import { InventoryItem, AppTab, Location } from './types';
-import { INITIAL_INVENTORY, LOCATIONS } from './constants';
+import { LayoutDashboard, Package, Bot, Settings, ChefHat, ChevronDown, Store, X, Share2, CloudCheck } from 'lucide-react';
+import { InventoryItem, AppTab, Location, CatalogItem } from './types';
+import { INITIAL_INVENTORY, LOCATIONS, STANDARD_PRODUCTS } from './constants';
 import Dashboard from './components/Dashboard';
 import InventoryList from './components/InventoryList';
 import AIAssistant from './components/AIAssistant';
@@ -10,99 +10,110 @@ import AIAssistant from './components/AIAssistant';
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [currentLocation, setCurrentLocation] = useState<Location>(LOCATIONS[0]);
+  const [showShareToast, setShowShareToast] = useState(false);
+
+  // Carga inicial: Prioriza URL, luego LocalStorage, luego Initial
   const [inventory, setInventory] = useState<InventoryItem[]>(() => {
-    const saved = localStorage.getItem('rauletti_inventory_v3');
+    const params = new URLSearchParams(window.location.search);
+    const sharedData = params.get('data');
+    if (sharedData) {
+      try {
+        return JSON.parse(atob(sharedData));
+      } catch (e) {
+        console.error("Error cargando datos compartidos");
+      }
+    }
+    const saved = localStorage.getItem('rauletti_inventory_v6');
     return saved ? JSON.parse(saved) : INITIAL_INVENTORY;
   });
+
+  const [catalog, setCatalog] = useState<CatalogItem[]>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sharedCat = params.get('cat');
+    if (sharedCat) {
+      try {
+        return JSON.parse(atob(sharedCat));
+      } catch (e) { console.error("Error en catálogo compartido"); }
+    }
+    const saved = localStorage.getItem('rauletti_catalog_v3');
+    if (saved) return JSON.parse(saved);
+    
+    return STANDARD_PRODUCTS
+      .filter(name => !name.toLowerCase().includes('caja') && !name.toLowerCase().includes('embalaje'))
+      .map(name => ({
+        name,
+        category: 'Producto Terminado' as any,
+        unit: 'unid'
+      }));
+  });
+
   const [isLocSelectorOpen, setIsLocSelectorOpen] = useState(false);
   const [lastSale, setLastSale] = useState<{msg: string, locationId: string, id: number} | null>(null);
 
   useEffect(() => {
-    localStorage.setItem('rauletti_inventory_v3', JSON.stringify(inventory));
-  }, [inventory]);
+    localStorage.setItem('rauletti_inventory_v6', JSON.stringify(inventory));
+    localStorage.setItem('rauletti_catalog_v3', JSON.stringify(catalog));
+  }, [inventory, catalog]);
 
-  // Simulación de salidas automáticas (Ventas POS)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setInventory(prev => {
-        const shopsItems = prev.filter(i => i.locationId !== 'plant-01' && i.quantity > 0);
-        if (shopsItems.length === 0) return prev;
-        
-        const randomIndex = Math.floor(Math.random() * shopsItems.length);
-        const itemToSell = shopsItems[randomIndex];
-        const storeName = LOCATIONS.find(l => l.id === itemToSell.locationId)?.name || 'Sucursal';
-        
-        setLastSale({
-          msg: `Vendida: ${itemToSell.name} en ${storeName}`,
-          locationId: itemToSell.locationId,
-          id: Date.now()
-        });
-        
-        return prev.map(i => {
-          if (i.id === itemToSell.id) {
-            return { ...i, quantity: Math.max(0, i.quantity - 1), lastUpdated: new Date().toISOString() };
+  const generateShareLink = () => {
+    const data = btoa(JSON.stringify(inventory));
+    const cat = btoa(JSON.stringify(catalog));
+    const url = `${window.location.origin}${window.location.pathname}?data=${data}&cat=${cat}`;
+    navigator.clipboard.writeText(url);
+    setShowShareToast(true);
+    setTimeout(() => setShowShareToast(null), 3000);
+  };
+
+  const handleUpdateStockByName = (name: string, delta: number) => {
+    setInventory(prev => {
+      const existing = prev.find(item => item.name === name && item.locationId === currentLocation.id);
+      
+      if (existing) {
+        return prev.map(item => {
+          if (item.id === existing.id) {
+            return {
+              ...item,
+              quantity: Math.max(0, item.quantity + delta),
+              lastUpdated: new Date().toISOString()
+            };
           }
-          return i;
+          return item;
         });
-      });
-    }, 20000); // Ventas cada 20 segundos para dinamismo
-
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    if (lastSale) {
-      const timer = setTimeout(() => setLastSale(null), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [lastSale]);
-
-  const handleUpdateStock = (id: string, delta: number) => {
-    setInventory(prev => prev.map(item => {
-      if (item.id === id) {
-        return {
-          ...item,
-          quantity: Math.max(0, item.quantity + delta),
+      } else {
+        const catItem = catalog.find(c => c.name === name);
+        const newItem: InventoryItem = {
+          id: Math.random().toString(36).substring(2, 9),
+          locationId: currentLocation.id,
+          name: name,
+          category: 'Producto Terminado',
+          quantity: delta,
+          unit: catItem ? catItem.unit : 'unid',
+          minThreshold: 5,
           lastUpdated: new Date().toISOString()
         };
+        return [newItem, ...prev];
       }
-      return item;
-    }));
+    });
   };
 
-  const handleAddItem = (item: Omit<InventoryItem, 'id' | 'lastUpdated' | 'locationId'>) => {
-    const newItem: InventoryItem = {
-      ...item,
-      id: Math.random().toString(36).substring(2, 9),
-      locationId: currentLocation.id,
-      lastUpdated: new Date().toISOString()
-    };
-    setInventory(prev => [newItem, ...prev]);
-  };
-
-  const handleDeleteItem = (id: string) => {
-    if (window.confirm('¿Desea eliminar este producto de Rauletti del inventario?')) {
-      setInventory(prev => prev.filter(i => i.id !== id));
+  const handleAddProductToCatalog = (product: CatalogItem) => {
+    if (!catalog.some(c => c.name === product.name)) {
+      setCatalog(prev => [...prev, product]);
     }
   };
 
   const filteredInventory = inventory.filter(i => i.locationId === currentLocation.id);
-  const lowStockCount = filteredInventory.filter(i => i.quantity <= i.minThreshold).length;
+  const lowStockCount = filteredInventory.filter(i => i.quantity <= i.minThreshold && i.quantity > 0).length;
 
   return (
     <div className="min-h-screen pb-20 md:pb-0 md:pl-24 bg-[#fffafb]">
       
-      {/* Notificación de Venta Automática Estilo Toast Mini */}
-      {lastSale && (
-        <div className="fixed top-24 right-6 z-[100] animate-in slide-in-from-right-4 duration-300">
-          <div className="bg-gray-900/95 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-white/10 flex items-center gap-3 max-w-[240px]">
-            <div className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]"></div>
-            <p className="text-[10px] font-bold tracking-tight line-clamp-2 leading-tight flex-1">
-              {lastSale.msg}
-            </p>
-            <button onClick={() => setLastSale(null)} className="text-white/40 hover:text-white">
-              <X size={12} />
-            </button>
+      {/* Toast de Enlace Copiado */}
+      {showShareToast && (
+        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-[200] animate-in fade-in slide-in-from-top-4 duration-300">
+          <div className="bg-gray-900 text-white px-6 py-3 rounded-full shadow-2xl flex items-center gap-3 border border-white/10">
+            <Share2 size={16} className="text-pink-400" />
+            <p className="text-xs font-black uppercase tracking-widest">¡Enlace compartido copiado!</p>
           </div>
         </div>
       )}
@@ -110,44 +121,56 @@ const App: React.FC = () => {
       {/* Top Bar */}
       <div className="fixed top-0 left-0 right-0 md:left-24 bg-white/90 backdrop-blur-lg z-40 border-b border-pink-50">
         <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-          <div className="relative">
-            <button 
-              onClick={() => setIsLocSelectorOpen(!isLocSelectorOpen)}
-              className="flex items-center gap-2 bg-pink-50/50 px-5 py-2.5 rounded-2xl border border-pink-100 hover:bg-white transition-all shadow-sm group"
-            >
-              <Store className="text-pink-500" size={18} />
-              <span className="font-bold text-gray-700 text-sm">{currentLocation.name}</span>
-              <ChevronDown className={`text-gray-400 transition-transform ${isLocSelectorOpen ? 'rotate-180' : ''}`} size={16} />
-            </button>
-            
-            {isLocSelectorOpen && (
-              <div className="absolute top-full left-0 mt-3 w-80 bg-white rounded-[32px] shadow-2xl border border-pink-50 overflow-hidden py-3 animate-in zoom-in-95 duration-200">
-                <p className="px-6 py-2 text-[10px] font-black text-pink-300 uppercase tracking-[0.2em]">Sedes Rauletti</p>
-                <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
-                  {LOCATIONS.map(loc => (
-                    <button
-                      key={loc.id}
-                      onClick={() => {
-                        setCurrentLocation(loc);
-                        setIsLocSelectorOpen(false);
-                      }}
-                      className={`w-full px-6 py-4 text-left flex items-center justify-between hover:bg-pink-50/50 transition-colors ${currentLocation.id === loc.id ? 'bg-pink-50 text-pink-600' : 'text-gray-600'}`}
-                    >
-                      <span className="font-bold text-sm">{loc.name}</span>
-                      <span className={`text-[10px] px-2 py-0.5 rounded-lg font-black uppercase ${loc.type === 'Planta' ? 'bg-blue-100 text-blue-600' : 'bg-gray-100 text-gray-400'}`}>
-                        {loc.type}
-                      </span>
-                    </button>
-                  ))}
+          <div className="flex items-center gap-3">
+            <div className="relative">
+              <button 
+                onClick={() => setIsLocSelectorOpen(!isLocSelectorOpen)}
+                className="flex items-center gap-2 bg-pink-50/50 px-5 py-2.5 rounded-2xl border border-pink-100 hover:bg-white transition-all shadow-sm group"
+              >
+                <Store className="text-pink-500" size={18} />
+                <span className="font-bold text-gray-700 text-sm">{currentLocation.name}</span>
+                <ChevronDown className={`text-gray-400 transition-transform ${isLocSelectorOpen ? 'rotate-180' : ''}`} size={16} />
+              </button>
+              
+              {isLocSelectorOpen && (
+                <div className="absolute top-full left-0 mt-3 w-80 bg-white rounded-[32px] shadow-2xl border border-pink-50 overflow-hidden py-3 animate-in zoom-in-95 duration-200">
+                  <p className="px-6 py-2 text-[10px] font-black text-pink-300 uppercase tracking-[0.2em]">Sedes Rauletti</p>
+                  <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
+                    {LOCATIONS.map(loc => (
+                      <button
+                        key={loc.id}
+                        onClick={() => {
+                          setCurrentLocation(loc);
+                          setIsLocSelectorOpen(false);
+                        }}
+                        className={`w-full px-6 py-4 text-left flex items-center justify-between hover:bg-pink-50/50 transition-colors ${currentLocation.id === loc.id ? 'bg-pink-50 text-pink-600' : 'text-gray-600'}`}
+                      >
+                        <span className="font-bold text-sm">{loc.name}</span>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-lg font-black uppercase ${loc.type === 'Planta' ? 'bg-blue-100 text-blue-600' : 'bg-gray-100 text-gray-400'}`}>
+                          {loc.type}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
+            
+            <button 
+              onClick={generateShareLink}
+              className="p-2.5 bg-gray-900 text-white rounded-2xl hover:bg-pink-600 transition-all shadow-lg shadow-gray-200 group active:scale-95"
+              title="Compartir Inventario con otros usuarios"
+            >
+              <Share2 size={18} />
+            </button>
           </div>
           
           <div className="hidden md:flex items-center gap-4">
             <div className="text-right mr-3">
-              <h1 className="text-xl font-black text-gray-800 tracking-tight">Pastelería <span className="text-pink-500">Rauletti</span></h1>
-              <p className="text-[10px] font-bold text-emerald-500 uppercase tracking-widest">Sistema de Gestión en Red</p>
+              <h1 className="text-xl font-black text-gray-800 tracking-tight italic">Rauletti <span className="text-pink-500">Cloud</span></h1>
+              <p className="text-[10px] font-bold text-emerald-500 uppercase tracking-widest flex items-center justify-end gap-1">
+                <CloudCheck size={12} /> Sincronización Activa
+              </p>
             </div>
             <div className="w-10 h-10 rounded-2xl bg-pink-100 flex items-center justify-center text-pink-500 shadow-sm border-2 border-white">
               <ChefHat size={22} />
@@ -180,18 +203,18 @@ const App: React.FC = () => {
         )}
         {activeTab === 'inventory' && (
           <InventoryList 
-            items={filteredInventory} 
-            onUpdate={handleUpdateStock} 
-            onDeleteItem={handleDeleteItem}
-            onAddItem={handleAddItem}
+            items={filteredInventory}
+            catalog={catalog}
+            onUpdate={handleUpdateStockByName}
+            onAddProductToCatalog={handleAddProductToCatalog}
           />
         )}
         {activeTab === 'ai-assistant' && <AIAssistant inventory={inventory} />}
         {activeTab === 'settings' && (
           <div className="bg-white p-16 rounded-[48px] text-center border-2 border-pink-50 shadow-sm">
             <Settings size={64} className="mx-auto text-pink-100 mb-6" />
-            <h3 className="text-3xl font-bold text-gray-800">Parámetros de Planta</h3>
-            <p className="text-gray-500 max-w-md mx-auto mt-3 italic font-medium">Gestión de distribución automática Rauletti.</p>
+            <h3 className="text-3xl font-bold text-gray-800">Configuración Rauletti</h3>
+            <p className="text-gray-500 max-w-md mx-auto mt-3 italic font-medium">Gestión administrativa de la red.</p>
           </div>
         )}
       </main>
