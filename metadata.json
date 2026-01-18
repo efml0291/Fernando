@@ -1,0 +1,7 @@
+{
+  "name": "PastelControl AI",
+  "description": "Gestión inteligente de inventario en tiempo real para pastelerías con análisis de stock mediante IA.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
